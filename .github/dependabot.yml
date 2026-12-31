@@ -1,0 +1,12 @@
+# The benchmark has no dependency manifest (no pyproject/requirements —
+# it runs on whatever the host interpreter provides), so only the
+# GitHub Actions ecosystem is updatable here.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/.github/workflows"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "github-actions"

@@ -1,0 +1,26 @@
+[project]
+name = "PYTHON-leaderboard"
+version = "0.1.0"
+description = "Benchmark parserów PDF (marker/docling/kreuzberg/pymupdf4llm/markitdown/azure/mineru) — skrypty porównawcze + testy logiki wspomagającej"
+requires-python = ">=3.12"
+# Tylko LEAN zależności potrzebne do kontraktu (base_parser.py) i
+# orkiestracji (basestartscript.py). Ciężkie zależności parserów (torch,
+# marker, docling, kreuzberg, pymupdf4llm, markitdown, azure-ai-formrecognizer,
+# mineru) są celowo NIE w lockfile — instaluje się je ad-hoc przed
+# benchmarkowym przebiegiem (zob. testbench.md / README.md).
+dependencies = [
+    "langchain-core>=1.2.7",
+    "psutil>=5.9.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[tool.uv]
+# Katalog skryptów benchmarkowych, nie instalowalna paczka (brak __init__.py).
+package = false
+
+[tool.pytest.ini_options]
+# Tylko katalog tests/ — skrypty w file_to_md_conversion/ to kod uruchamiany
+# ręcznie (ciężkie zależności ML), nie moduły importowane w CI.
+testpaths = ["tests"]

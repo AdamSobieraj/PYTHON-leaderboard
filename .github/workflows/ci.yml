@@ -1,0 +1,104 @@
+name: CI
+
+# Projekt to luźne skrypty benchmarkowe (lean pyproject — ciężkie zależności
+# parserów celowo poza lockfile) — CI = kontrola składni, testy jednostkowe
+# (uv sync + pytest) i skany bezpieczeństwa.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: Python syntax check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: py_compile all scripts
+        run: python -m compileall -q . -x '\.git'
+
+  # Unit tests — lean env (langchain-core + psutil + pytest). CI NIE instaluje
+  # ciężkich zależności parserów (torch/marker/docling/...); testy kompilują
+  # wybrane funkcje z AST (tests/source_extract.py), bo basestartscript.py
+  # importuje na poziomie modułu parser marker.
+  test:
+    name: uv sync + testy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install lean dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Run unit tests
+        run: uv run pytest -q
+
+  # Secrets scan: gitleaks over the FULL git history (fetch-depth: 0).
+  # --redact masks any detected values so they are not echoed into logs.
+  security:
+    name: secrets scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
+          # Verify the download against the checksum published on the
+          # release page — a corrupted or tampered binary must never run.
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz' | sha256sum --check -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Scan commit history for secrets
+        run: gitleaks detect --source . --redact --no-banner --verbose --exit-code 1
+
+  # SonarQube: CONDITIONAL — runs only when the repo has a SONAR_HOST_URL
+  # variable and a SONAR_TOKEN secret (Settings > Secrets and variables >
+  # Actions). The quality gate is enforced server-side.
+  sonarqube:
+    name: SonarQube analysis
+    if: vars.SONAR_HOST_URL != '' && secrets.SONAR_TOKEN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: SonarQube scan
+        uses: SonarSource/sonarqube-scan@v7
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+        with:
+          args: >
+            -Dsonar.projectKey=python-leaderboard
+            -Dsonar.projectName=PYTHON-leaderboard
+            -Dsonar.sources=file_to_md_conversion
