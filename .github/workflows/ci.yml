@@ -84,19 +84,23 @@ jobs:
   # Actions). The quality gate is enforced server-side.
   sonarqube:
     name: SonarQube analysis
-    # UWAGA: na poziomie joba `if` nie ma dostępu do kontekstu `secrets` —
-    # tylko `github`, `needs`, `vars`. Sprawdzenie sekretu idzie na kroku.
+    # UWAGA: kontekst `secrets` NIE jest dostępny w żadnych warunkach `if`
+    # (ani joba, ani kroku). Rzutujemy go na zmienną `env` (wartość
+    # 'true'/'false' — sam token nigdy nie trafia do logów) i testujemy ją
+    # w `if` kroku, gdzie kontekst `env` jest dozwolony.
     if: vars.SONAR_HOST_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      SONAR_TOKEN_SET: ${{ secrets.SONAR_TOKEN != '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
 
       - name: SonarQube scan
         # Skokowany (job = success), gdy brak SONAR_TOKEN w Secrets.
-        if: ${{ secrets.SONAR_TOKEN != '' }}
+        if: env.SONAR_TOKEN_SET == 'true'
         uses: SonarSource/sonarqube-scan@v7
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
